@@ -25,7 +25,15 @@ button:disabled{opacity:.45;cursor:default}
 .sq small{font-size:.85em;color:#6d5a50}
 .sq.sel{outline:3px solid #1d6fd1;outline-offset:-3px}
 .own{position:absolute;bottom:0;left:0;right:0;height:5px}
-.lv{position:absolute;top:0;left:0;right:0;height:18%;color:#fff;font-size:.8em;line-height:1;display:flex;align-items:center;justify-content:center}
+.lv{position:absolute;top:0;left:0;right:0;height:34%;display:flex;align-items:flex-end;justify-content:center;gap:0;pointer-events:none}
+.lv svg{width:25%;max-height:100%;filter:drop-shadow(0 1px 1px #0007)}.lv svg.hotel{width:62%}
+.sq.built b{margin-top:30%}
+.show{display:flex;gap:4px;align-items:flex-end;margin:6px 0}.show svg{width:44px}.show svg.hotel{width:80px}
+@media(prefers-reduced-motion:no-preference){
+.new svg{animation:pop .7s cubic-bezier(.3,1.8,.5,1) both}
+.tumble .die{animation:tumble .5s ease-out}}
+@keyframes pop{0%{transform:translateY(-120%) scale(2)}100%{transform:none}}
+@keyframes tumble{0%{transform:rotate(-200deg) scale(.5)}60%{transform:rotate(20deg) scale(1.15)}100%{transform:none}}
 .pw{position:absolute;bottom:5px;display:flex;gap:1px;justify-content:center;width:100%}
 .p{display:inline-grid;place-items:center;width:clamp(11px,3.2vw,19px);aspect-ratio:1;border-radius:50%;color:#fff;font-size:clamp(8px,2.2vw,12px);font-weight:800;border:1.5px solid #fff;box-shadow:0 1px 3px #0008;line-height:1}
 #mid{grid-area:2/2/9/9;background:#fdf1dc;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;text-align:center;overflow:hidden}
@@ -88,6 +96,7 @@ button:disabled{opacity:.45;cursor:default}
   <div id="info" class="card"></div>
   <div id="who"></div>
   <ul id="log" class="card"></ul>
+  <button id="snd"></button>
   <button id="quit">Ván mới</button>
  </div>
 </div>
@@ -134,7 +143,7 @@ function card(t){const p=cur(),[txt,v]=CARDS[t][Math.random()*8|0];log(p.name+' 
   else if(v==='jail')jail(p)
   else if(v==='free')p.free=(p.free||0)+1;
   else G.pl.forEach((q,k)=>{if(q.out||k===G.turn)return;if(v==='gift'){const a=Math.min(20,Math.max(0,q.money));q.money-=a;p.money+=a}else pay(G.turn,20,k)})}
-function roll(){const p=cur();if(G.rolled||G.over)return;const a=1+(Math.random()*6|0),b=1+(Math.random()*6|0);G.dice=[a,b];const dbl=a===b;G.rolled=true;G.again=false;
+function roll(){const p=cur();if(G.rolled||G.over)return;const a=1+(Math.random()*6|0),b=1+(Math.random()*6|0);G.dice=[a,b];G.rolls=(G.rolls||0)+1;const dbl=a===b;G.rolled=true;G.again=false;
   if(p.jail){if(dbl){p.jail=0;log(p.name+' đổ đôi, được ra tù')}else if(p.jail<3){p.jail++;log(p.name+' chưa ra được tù');return render()}else{p.jail=0;pay(G.turn,50);log(p.name+' nộp 50 để ra tù')}}
   else if(dbl){if(++G.doubles===3){jail(p);log(p.name+' đổ đôi 3 lần, vào tù');return render()}G.again=true}
   move(a+b);render()}
@@ -183,18 +192,53 @@ function bot(){if(G.over)return;const p=G.pl[actor()];if(!p.bot)return;
 const PIPS=[[],[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
 const chip=p=>`<span class="p" style="background:${COL[p.c]}">${p.c+1}</span>`;
 function area(i){const r=i<=8?9:i<16?9-(i-8):i<=24?1:i-23,c=i<=8?9-i:i<16?1:i<=24?i-15:9;return r+'/'+c}
+// Nhà và khách sạn: mái theo màu của chủ đất
+const house=c=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v12H4z" fill="#fff6e0" stroke="#3a2418" stroke-width="1.5"/><path d="M16 3h3v6h-3z" fill="#7a4a32"/><path d="M1 12 12 2l11 10z" fill="${c}" stroke="#3a2418" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 16h4v7h-4z" fill="#7a4a32"/><path d="M5.5 14h3v3h-3zM15.5 14h3v3h-3z" fill="#7cc7ea"/></svg>`;
+const hotel=c=>`<svg class="hotel" viewBox="0 0 48 30" aria-hidden="true"><path d="M3 9h42v20H3z" fill="#fff6e0" stroke="#3a2418" stroke-width="1.5"/><path d="M1 10 7 4h34l6 6z" fill="${c}" stroke="#3a2418" stroke-width="1.5" stroke-linejoin="round"/><path d="m24 0 1.3 2.6 2.9.4-2.1 2 .5 2.9L24 6.5l-2.6 1.4.5-2.9-2.1-2 2.9-.4z" fill="#ffc53d" stroke="#8a5a00" stroke-width=".6"/><path d="M7 13h5v5H7zM15 13h5v5h-5zM28 13h5v5h-5zM36 13h5v5h-5zM7 21h5v5H7zM36 21h5v5h-5z" fill="#3aa7d8"/><path d="M20 20h8v9h-8z" fill="#7a4a32"/></svg>`;
+const buildings=(l,o)=>!l?'':l===5?hotel(COL[G.pl[o].c]):house(COL[G.pl[o].c]).repeat(l);
+let fresh=-1;
 function cell(s,i){const o=G.own[i],l=G.lv[i]||0,here=G.pl.map((p,k)=>!p.out&&p.pos===i?chip(p,k):'').join('');
-  return `<button class="sq${sel===i?' sel':''}" style="grid-area:${area(i)}" data-i="${i}" aria-label="${s.n}">${s.t==='land'?`<i style="background:${GC[s.g]}"></i>`:''}${l?`<span class="lv">${l===5?'KS':'⌂'.repeat(l)}</span>`:''}<b>${s.n}</b>${s.p&&o==null?`<small>${s.p}</small>`:''}${o!=null?`<span class="own" style="background:${COL[G.pl[o].c]}"></span>`:''}<span class="pw">${here}</span></button>`}
+  return `<button class="sq${sel===i?' sel':''}${l?' built':''}" style="grid-area:${area(i)}" data-i="${i}" aria-label="${s.n}${l===5?', có khách sạn':l?', có '+l+' nhà':''}">${s.t==='land'?`<i style="background:${GC[s.g]}"></i>`:''}${l?`<span class="lv${fresh===i?' new':''}">${buildings(l,o)}</span>`:''}<b>${s.n}</b>${s.p&&o==null?`<small>${s.p}</small>`:''}${o!=null?`<span class="own" style="background:${COL[G.pl[o].c]}"></span>`:''}<span class="pw">${here}</span></button>`}
 function info(){const s=B[sel],o=G.own[sel];let h=`<strong style="font-size:20px">${s.n}</strong>`;
+  if(G.lv[sel])h+=`<div class="show">${buildings(G.lv[sel],o)}</div>`;
   if(s.p){h+=`<div>Giá ${s.p} · ${o!=null?'Chủ: '+G.pl[o].name:'Chưa có chủ'}</div>`;
     if(s.t==='land'){const b=Math.round(s.p/10)-2;h+=`<div>Thuê ${b} (đủ màu ${b*2}) · 1–4 nhà: ${[5,15,35,50].map(x=>b*x).join(', ')} · Khách sạn ${b*70}</div><div>Xây mỗi nhà ${s.h}</div>`}
     else h+=s.t==='st'?'<div>Thuê 25, 50, 100, 200 theo số bến đang có</div>':'<div>Thuê 4 lần số xúc xắc (10 lần nếu có cả hai)</div>'}
   else h+='<div>'+({go:'Đi qua nhận 200',chance:'Rút một lá Cơ hội',fate:'Rút một lá Khí vận',tax:'Nộp 100',gojail:'Đi thẳng vào tù',visit:'Chỉ ghé thăm, không sao',rest:'Nghỉ ngơi, không mất gì'}[s.t])+'</div>';
   $('info').innerHTML=h}
 let draft=null;
+// Âm thanh tổng hợp, phát theo thay đổi của ván cờ nên máy khách cũng nghe được
+let ac=null,mute=false,seen=null;try{mute=localStorage.getItem('ctp-mute')==='1'}catch{}
+function audio(){try{ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume()?.catch?.(()=>{})}catch{}}
+addEventListener('pointerdown',audio);addEventListener('keydown',audio);
+function tone(f,d,w=0,type='triangle',v=.12,f2=f){if(mute||!ac||ac.state!=='running')return;const t=ac.currentTime+w,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+const SFX={
+ roll(){for(let i=0;i<7;i++)tone(180+Math.random()*420,.045,i*.055,'square',.07)},
+ buy(){tone(660,.1);tone(880,.1,.09);tone(1320,.22,.18)},
+ build(){for(const w of[0,.16,.32])tone(240,.09,w,'square',.14,70);tone(1046,.25,.5)},
+ pay(){tone(520,.12,.35,'sine',.14);tone(350,.2,.48,'sine',.14)},
+ cash(){tone(990,.08,.3,'sine');tone(1480,.18,.38,'sine')},
+ bid(){tone(740,.08,0,'square',.07)},
+ offer(){tone(587,.14,0,'sine');tone(784,.22,.14,'sine')},
+ jail(){tone(300,.5,.4,'sawtooth',.1,70)},
+ win(){[523,659,784,1046,784,1046].forEach((f,i)=>tone(f,.22,i*.13))}};
+function cues(){const s=seen;seen={rolls:G.rolls||0,own:{...G.own},lv:{...G.lv},bid:G.au?.bid||0,tr:!!G.tr,over:G.over,money:G.pl.map(p=>p.money),jail:G.pl.map(p=>p.jail?1:0),id:G.id};
+  fresh=-1;if(!s||s.id!==G.id)return false;const out=[];const rolled=seen.rolls>s.rolls;if(rolled)out.push('roll');
+  for(const i in G.lv)if(G.lv[i]>(s.lv[i]||0)){fresh=+i;out.push('build')}
+  if(Object.keys(G.own).some(i=>G.own[i]!==s.own[i]))out.push('buy');
+  if(seen.bid>s.bid)out.push('bid');if(seen.tr&&!s.tr)out.push('offer');
+  if(G.pl.some((p,k)=>p.jail&&!s.jail[k]))out.push('jail');
+  const k=net?net.seat:G.turn,diff=(G.pl[k]?.money??0)-(s.money[k]??0);
+  if(!out.includes('buy')&&!out.includes('build')&&diff)out.push(diff<0?'pay':'cash');
+  if(G.over&&!s.over)out.push('win');
+  for(const n of out)SFX[n]();return rolled}
+function sndLabel(){$('snd').textContent=mute?'Âm thanh: tắt':'Âm thanh: bật';$('snd').setAttribute('aria-pressed',!mute)}
+$('snd').onclick=()=>{mute=!mute;try{localStorage.setItem('ctp-mute',mute?'1':'0')}catch{}sndLabel();if(!mute){audio();SFX.cash()}};sndLabel();
 function render(){clearTimeout(timer);const p=cur(),who=G.pl[actor()],h=!who.bot&&!G.over&&(!net||actor()===net.seat);
   if(!h||G.au||G.tr)draft=null;
+  const rolled=cues();
   $('board').querySelectorAll('.sq').forEach(e=>e.remove());$('board').insertAdjacentHTML('beforeend',B.map(cell).join(''));
+  $('dice').classList.toggle('tumble',rolled);
   $('dice').innerHTML=G.dice.map(d=>`<div class="die" role="img" aria-label="${d}">${Array.from({length:9},(_,i)=>`<span class="${PIPS[d].includes(i)?'on':''}"></span>`).join('')}</div>`).join('');
   $('round').textContent=G.len<999?'Vòng '+Math.min(G.round,G.len)+'/'+G.len:'Vòng '+G.round;$('news').textContent=G.news;
   const btn=(id,t,on=true,main=false)=>`<button id="${id}" class="${main?'main':''}" ${on?'':'disabled'}>${t}</button>`;
@@ -228,7 +272,7 @@ $('tbox').oninput=e=>{const t=e.target,k=t.dataset.k;if(!draft||!k)return;
 $('tbox').onclick=e=>{const k=e.target.dataset.k;if(!draft)return;if(k==='cancel'){draft=null;render()}
   if(k==='send'){const t={to:draft.to,give:draft.give,get:draft.get,cash:draft.pay-draft.ask};if(!valid(t)){$('tmsg').textContent='Chọn ít nhất một ô đất, và số tiền không vượt quá tiền đang có.';return}draft=null;net&&!net.host?(net.conn.open&&net.conn.send(JSON.stringify({act:'offer',t})),render()):offer(t)}};
 function show(){$('setup').hidden=$('online').hidden=$('lobby').hidden=true;$('game').hidden=false;$('rules').hidden=false;sel=cur().pos;render()}
-function start(seats,len,names){G={pl:seats.map((t,k)=>({name:names?.[k]||NAMES[k]+(t==='bot'?' (máy)':''),bot:t==='bot',money:1500,pos:0,jail:0,c:k})).filter((_,k)=>seats[k]!=='off'),own:{},lv:{},turn:0,round:1,len,dice:[1,1],doubles:0,rolled:false,again:false,buy:null,log:[],news:'',over:false};
+function start(seats,len,names){G={id:Math.random().toString(36).slice(2,8),pl:seats.map((t,k)=>({name:names?.[k]||NAMES[k]+(t==='bot'?' (máy)':''),bot:t==='bot',money:1500,pos:0,jail:0,c:k})).filter((_,k)=>seats[k]!=='off'),own:{},lv:{},turn:0,round:1,len,dice:[1,1],doubles:0,rolled:false,again:false,buy:null,log:[],news:'',over:false};
   log('Ván mới. '+G.pl[0].name+' đi trước');show()}
 function menu(){if(net)return leave();clearTimeout(timer);$('game').hidden=true;$('setup').hidden=$('online').hidden=false;$('resume').hidden=!load()}
 $('seats').innerHTML=NAMES.map((n,k)=>`<label><span class="p" style="background:${COL[k]};width:26px;font-size:14px">${k+1}</span>${n}<select id="s${k}"><option value="human">Người chơi</option><option value="bot"${k===1?' selected':''}>Máy</option><option value="off"${k>1?' selected':''}>Không chơi</option></select></label>`).join('');
