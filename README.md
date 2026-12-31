@@ -12,3 +12,7 @@ Game bắn máy bay chạy trên trình duyệt, có 5 máy bay, xưởng nâng 
 3. Điền Project ID vào dòng `const PROJECT=''` trong `index.html`.
 
 Muốn xóa một điểm xấu, mở Firestore, vào `scores` và xóa mục đó.
+
+## Cờ tỷ phú Việt Nam
+
+Thư mục `co-ty-phu/`: chơi trên một máy hoặc online bằng mã phòng (dùng PeerJS, giấy phép ở `co-ty-phu/peerjs-LICENSE`).
