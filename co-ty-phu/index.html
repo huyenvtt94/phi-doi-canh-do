@@ -41,6 +41,12 @@ button:disabled{opacity:.45;cursor:default}
 #who div.turn{border-color:#ffc53d}
 #who div.out{opacity:.5}
 #who strong{font-size:19px;display:block}
+#tbox{display:grid;gap:8px}
+#tbox select,#tbox input[type=number]{font:700 16px "Baloo 2",system-ui,sans-serif;min-height:44px;border:2px solid #d9c7a8;border-radius:10px;padding:0 10px;width:100%}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start}
+.cols label{display:flex;gap:6px;align-items:center;min-height:32px;font-size:15px}
+.cols input[type=checkbox]{width:20px;height:20px;flex:none}
+.cols label i{width:10px;height:10px;border-radius:3px;flex:none}
 #log{list-style:none;font-size:14px;max-height:150px;overflow:auto}
 #rules{color:#ffe9d6;font-size:14px;max-width:1100px;margin:14px auto 0;line-height:1.5}
 #online,#lobby{max-width:460px;margin:12px auto 0;display:grid;gap:10px}
@@ -78,13 +84,14 @@ button:disabled{opacity:.45;cursor:default}
  <div id="board"><div id="mid"><div id="round"></div><div id="dice"></div><div id="news" role="status"></div></div></div>
  <div id="side">
   <div id="acts" class="card"></div>
+  <div id="tbox" class="card" hidden></div>
   <div id="info" class="card"></div>
   <div id="who"></div>
   <ul id="log" class="card"></ul>
   <button id="quit">Ván mới</button>
  </div>
 </div>
-<p id="rules">Đi qua Xuất phát nhận 200. Có 2 ô cùng màu là được xây nhà; đủ cả 3 ô thì tiền thuê đất trống gấp đôi. Từ vòng 21, đất nào của mình cũng xây được. Đổ đôi được đi tiếp, ba lần đôi liên tiếp thì vào tù. Thiếu tiền thì phải bán nhà hoặc đất (bằng nửa giá), không đủ thì phá sản. Chạm vào một ô để xem giá và tiền thuê. Tiền tính bằng triệu đồng.</p>
+<p id="rules">Đi qua Xuất phát nhận 200. Có 2 ô cùng màu là được xây nhà; đủ cả 3 ô thì tiền thuê đất trống gấp đôi. Từ vòng 21, đất nào của mình cũng xây được. Không mua thì ô đất được đưa ra đấu giá cho cả bàn. Đến lượt mình có thể đề nghị đổi đất, kèm tiền, với người khác (đất đã xây nhà thì không đổi được). Đổ đôi được đi tiếp, ba lần đôi liên tiếp thì vào tù. Thiếu tiền thì phải bán nhà hoặc đất (bằng nửa giá), không đủ thì phá sản. Chạm vào một ô để xem giá và tiền thuê. Tiền tính bằng triệu đồng.</p>
 <script src="peerjs.min.js"></script>
 <script>
 {
@@ -143,12 +150,33 @@ function finish(){const w=alive().sort((a,b)=>worth(G.pl.indexOf(b))-worth(G.pl.
 function end(){const p=cur();if(G.over||(!p.out&&(p.money<0||!G.rolled)))return;delete p.debtTo;G.buy=null;
   if(alive().length<2){finish();return render()}
   if(G.again&&!p.out){G.rolled=false;G.again=false;return render()}
-  let n=G.turn;do{n=(n+1)%G.pl.length;if(n===0)G.round++}while(G.pl[n].out);G.turn=n;G.rolled=false;G.doubles=0;
+  let n=G.turn;do{n=(n+1)%G.pl.length;if(n===0)G.round++}while(G.pl[n].out);G.turn=n;G.rolled=false;G.doubles=0;G.offers=0;
   if(G.round>G.len)finish();render()}
+const actor=()=>G.au?G.au.who:G.tr?G.tr.to:G.turn;
+// Đấu giá: lần lượt từng người trả thêm hoặc bỏ cuộc
+function auction(){if(G.buy==null)return;G.au={i:G.buy,bid:0,top:null,out:[],who:G.turn};sel=G.buy;G.buy=null;log('Đấu giá '+B[sel].n);nextBid()}
+function nextBid(){const a=G.au,left=G.pl.map((_,k)=>k).filter(k=>!G.pl[k].out&&!a.out.includes(k));
+  if(left.every(k=>k===a.top)){if(a.top!=null){G.pl[a.top].money-=a.bid;G.own[a.i]=a.top;log(G.pl[a.top].name+' thắng đấu giá '+B[a.i].n+' với '+a.bid)}else log('Không ai mua '+B[a.i].n);G.au=null}
+  else do{a.who=(a.who+1)%G.pl.length}while(!left.includes(a.who)||a.who===a.top);render()}
+function bid(inc){const a=G.au;if(!a||G.pl[a.who].money<a.bid+inc)return;a.bid+=inc;a.top=a.who;log(G.pl[a.who].name+' trả '+a.bid);nextBid()}
+function fold(){const a=G.au;if(!a)return;a.out.push(a.who);log(G.pl[a.who].name+' bỏ cuộc');nextBid()}
+// Trao đổi: cash > 0 là người đề nghị đưa thêm tiền, < 0 là xin thêm
+const tradable=k=>B.map((_,i)=>i).filter(i=>G.own[i]===k&&!G.lv[i]);
+function valid(t){const a=G.pl[G.turn],b=G.pl[t.to];if(!b||b.out||t.to===G.turn||!Array.isArray(t.give)||!Array.isArray(t.get)||!Number.isInteger(t.cash))return false;
+  const mine=tradable(G.turn),theirs=tradable(t.to),uniq=l=>new Set(l).size===l.length;
+  return t.give.length+t.get.length>0&&uniq(t.give)&&uniq(t.get)&&t.give.every(i=>mine.includes(i))&&t.get.every(i=>theirs.includes(i))&&(t.cash<=0||a.money>=t.cash)&&(t.cash>=0||b.money>=-t.cash)}
+function offer(t){if(G.tr||G.au||G.offers>=3||!t||!valid(t))return false;G.offers=(G.offers||0)+1;G.tr={to:t.to,give:[...t.give],get:[...t.get],cash:t.cash};log(cur().name+' đề nghị trao đổi với '+G.pl[t.to].name);render();return true}
+function answer(yes){const t=G.tr;if(!t)return;const a=cur(),b=G.pl[t.to];G.tr=null;
+  if(yes&&valid(t)){for(const i of t.give)G.own[i]=t.to;for(const i of t.get)G.own[i]=G.turn;a.money-=t.cash;b.money+=t.cash;log(b.name+' đồng ý đổi đất với '+a.name)}else log(b.name+' từ chối đề nghị');render()}
+// Máy định giá đất: quý hơn nếu giúp gom đủ màu
+const same=(i,k)=>B[i].g==null?0:B.filter((x,j)=>j!==i&&x.g===B[i].g&&G.own[j]===k).length;
+function botYes(t){const gain=t.give.reduce((a,i)=>a+B[i].p*[1,1.5,2.2][same(i,t.to)],0)+t.cash,loss=t.get.reduce((a,i)=>a+B[i].p*[1.1,1.7,2.4][same(i,t.to)],0);return gain>=loss*1.1}
 // Máy chơi: mỗi lần một việc
-function bot(){if(G.over)return;const p=cur();if(!p.bot)return;
+function bot(){if(G.over)return;const p=G.pl[actor()];if(!p.bot)return;
+  if(G.au){const a=G.au,max=Math.min(B[a.i].p*[.8,1.3,1.8][same(a.i,a.who)],p.money-80),inc=a.bid+50<=max-60?50:10;return a.bid+inc<=max?bid(inc):fold()}
+  if(G.tr)return answer(botYes(G.tr));
   if(p.money<0){const mine=B.map((_,i)=>i).filter(i=>G.own[i]===G.turn);if(!mine.length)return bankrupt();mine.sort((a,b)=>(!!G.lv[b]-!!G.lv[a])||(full(G.turn,B[a].g)-full(G.turn,B[b].g))||B[a].p-B[b].p);return sell(mine[0])}
-  if(G.buy!=null){if(p.money-B[G.buy].p>=80)return buy();G.buy=null;return render()}
+  if(G.buy!=null)return p.money-B[G.buy].p>=80?buy():auction();
   if(!G.rolled){if(p.jail&&(p.free||p.money>400))return bail();return roll()}
   const i=B.findIndex((_,j)=>canBuild(j)&&p.money-B[j].h>=200);if(i>=0)return build(i);
   end()}
@@ -163,25 +191,42 @@ function info(){const s=B[sel],o=G.own[sel];let h=`<strong style="font-size:20px
     else h+=s.t==='st'?'<div>Thuê 25, 50, 100, 200 theo số bến đang có</div>':'<div>Thuê 4 lần số xúc xắc (10 lần nếu có cả hai)</div>'}
   else h+='<div>'+({go:'Đi qua nhận 200',chance:'Rút một lá Cơ hội',fate:'Rút một lá Khí vận',tax:'Nộp 100',gojail:'Đi thẳng vào tù',visit:'Chỉ ghé thăm, không sao',rest:'Nghỉ ngơi, không mất gì'}[s.t])+'</div>';
   $('info').innerHTML=h}
-function render(){clearTimeout(timer);const p=cur(),h=!p.bot&&!G.over&&(!net||G.turn===net.seat);
+let draft=null;
+function render(){clearTimeout(timer);const p=cur(),who=G.pl[actor()],h=!who.bot&&!G.over&&(!net||actor()===net.seat);
+  if(!h||G.au||G.tr)draft=null;
   $('board').querySelectorAll('.sq').forEach(e=>e.remove());$('board').insertAdjacentHTML('beforeend',B.map(cell).join(''));
   $('dice').innerHTML=G.dice.map(d=>`<div class="die" role="img" aria-label="${d}">${Array.from({length:9},(_,i)=>`<span class="${PIPS[d].includes(i)?'on':''}"></span>`).join('')}</div>`).join('');
   $('round').textContent=G.len<999?'Vòng '+Math.min(G.round,G.len)+'/'+G.len:'Vòng '+G.round;$('news').textContent=G.news;
   const btn=(id,t,on=true,main=false)=>`<button id="${id}" class="${main?'main':''}" ${on?'':'disabled'}>${t}</button>`;
   let a='';
   if(G.over)a=net&&!net.host?'<strong>Chờ chủ phòng mở ván mới…</strong>':btn('again','Chơi ván mới',true,true);
-  else if(!h)a=`<strong>${p.name} đang đi…</strong>`;
+  else if(!h)a=`<strong>${who.name} ${G.au?'đang trả giá cho '+B[G.au.i].n+'…':G.tr?'đang xem đề nghị trao đổi…':'đang đi…'}</strong>`;
   if(net?.note)a=`<strong class="msg" style="flex-basis:100%">${net.note}</strong>`+a;
   if(G.over||!h){}
-  if(!G.over&&h&&p.money<0)a+=`<strong style="flex-basis:100%">${p.name} thiếu ${-p.money}. Chạm vào đất của bạn rồi bấm Bán.</strong>`+btn('sell','Bán '+(G.lv[sel]?'1 nhà ở ':'')+B[sel].n,G.own[sel]===G.turn,true)+btn('bank','Phá sản');
+  if(G.au){const x=G.au,head=`<strong style="flex-basis:100%">Đấu giá ${B[x.i].n} (giá gốc ${B[x.i].p}). ${x.top!=null?G.pl[x.top].name+' đang trả '+x.bid:'Chưa ai trả giá'}.</strong>`;
+    a=h?head+`<strong style="flex-basis:100%">${who.name}, bạn có ${who.money}</strong>`+[10,50,100].map(n=>btn('b'+n,'Trả '+(x.bid+n),who.money>=x.bid+n,n===10)).join('')+btn('fold','Bỏ cuộc'):head+a}
+  else if(G.tr){const t=G.tr,part=(x,m)=>[...x.map(i=>B[i].n),...(m>0?[m+' tiền']:[])].join(', ')||'không gì cả',head=`<strong style="flex-basis:100%">${p.name} đề nghị ${who.name}: đưa ${part(t.give,t.cash)}, đổi lấy ${part(t.get,-t.cash)}.</strong>`;
+    a=h?head+btn('yes','Đồng ý',true,true)+btn('no','Từ chối'):head+a}
+  else if(!G.over&&h&&p.money<0)a+=`<strong style="flex-basis:100%">${p.name} thiếu ${-p.money}. Chạm vào đất của bạn rồi bấm Bán.</strong>`+btn('sell','Bán '+(G.lv[sel]?'1 nhà ở ':'')+B[sel].n,G.own[sel]===G.turn,true)+btn('bank','Phá sản');
   else if(!G.over&&h){a+=`<strong style="flex-basis:100%">Lượt của ${p.name}</strong>`;
     if(!G.rolled){a+=btn('roll','Đổ xúc xắc',true,true);if(p.jail)a+=btn('bail',p.free?'Dùng thẻ ra tù':'Nộp 50 ra tù',p.free||p.money>=50)}
-    else{if(G.buy!=null)a+=btn('buy','Mua '+B[G.buy].n+' ('+B[G.buy].p+')',p.money>=B[G.buy].p,true);a+=btn('end',G.again?'Đổ tiếp':G.buy!=null?'Bỏ qua':'Xong lượt',true,G.buy==null)}
+    else{if(G.buy!=null)a+=btn('buy','Mua '+B[G.buy].n+' ('+B[G.buy].p+')',p.money>=B[G.buy].p,true);a+=G.buy!=null?btn('pass','Không mua, đấu giá'):btn('end',G.again?'Đổ tiếp':'Xong lượt',true,true)}
     if(canBuild(sel))a+=btn('build','Xây ở '+B[sel].n+' ('+B[sel].h+')')}
-  $('acts').innerHTML=a;info();
+  if(h&&!G.au&&!G.tr&&!draft)a+=btn('trade','Đổi đất',(G.offers||0)<3&&G.pl.some((q,k)=>k!==G.turn&&!q.out&&(tradable(k).length||tradable(G.turn).length)));
+  $('acts').innerHTML=a;info();tradeBox();
   $('who').innerHTML=G.pl.map((q,k)=>`<div class="${k===G.turn&&!G.over?'turn':''} ${q.out?'out':''}">${chip(q,k)} ${q.name}<strong>${q.out?'Phá sản':q.money}</strong>${q.out?'':'Tài sản '+worth(k)+(q.jail?' · trong tù':'')}</div>`).join('');
   $('log').innerHTML=G.log.map(x=>`<li>${x}</li>`).join('');
-  save();if(net?.host)send({g:G});if(p.bot&&!G.over&&(!net||net.host))timer=setTimeout(bot,fast?0:900)}
+  save();if(net?.host)send({g:G});if(who.bot&&!G.over&&(!net||net.host))timer=setTimeout(bot,fast?0:900)}
+function tradeBox(){const el=$('tbox');el.hidden=!draft;if(!draft)return;const d=draft;
+  const list=(k,key)=>tradable(k).map(i=>`<label><input type="checkbox" data-k="${key}" value="${i}" ${d[key].includes(i)?'checked':''}>${B[i].g!=null?`<i style="background:${GC[B[i].g]}"></i>`:''}${B[i].n}</label>`).join('')||'<div>Không có đất</div>';
+  el.innerHTML=`<label>Đổi với <select data-k="to">${G.pl.map((q,k)=>k===G.turn||q.out?'':`<option value="${k}" ${k===d.to?'selected':''}>${q.name} (${q.money})</option>`).join('')}</select></label>
+  <div class="cols"><div><strong>Bạn đưa</strong>${list(G.turn,'give')}</div><div><strong>Bạn nhận</strong>${list(d.to,'get')}</div></div>
+  <div class="cols"><label style="display:block">Tiền đưa thêm<input type="number" data-k="pay" min="0" step="10" inputmode="numeric" value="${d.pay||''}"></label><label style="display:block">Tiền xin thêm<input type="number" data-k="ask" min="0" step="10" inputmode="numeric" value="${d.ask||''}"></label></div>
+  <button class="main" data-k="send">Gửi đề nghị</button><button data-k="cancel">Hủy</button><div id="tmsg" class="msg" role="status"></div>`}
+$('tbox').oninput=e=>{const t=e.target,k=t.dataset.k;if(!draft||!k)return;
+  if(k==='to'){draft.to=+t.value;draft.get=[];tradeBox()}else if(k==='give'||k==='get'){const i=+t.value;draft[k]=t.checked?[...draft[k],i]:draft[k].filter(x=>x!==i)}else draft[k]=Math.max(0,Math.floor(+t.value||0))};
+$('tbox').onclick=e=>{const k=e.target.dataset.k;if(!draft)return;if(k==='cancel'){draft=null;render()}
+  if(k==='send'){const t={to:draft.to,give:draft.give,get:draft.get,cash:draft.pay-draft.ask};if(!valid(t)){$('tmsg').textContent='Chọn ít nhất một ô đất, và số tiền không vượt quá tiền đang có.';return}draft=null;net&&!net.host?(net.conn.open&&net.conn.send(JSON.stringify({act:'offer',t})),render()):offer(t)}};
 function show(){$('setup').hidden=$('online').hidden=$('lobby').hidden=true;$('game').hidden=false;$('rules').hidden=false;sel=cur().pos;render()}
 function start(seats,len,names){G={pl:seats.map((t,k)=>({name:names?.[k]||NAMES[k]+(t==='bot'?' (máy)':''),bot:t==='bot',money:1500,pos:0,jail:0,c:k})).filter((_,k)=>seats[k]!=='off'),own:{},lv:{},turn:0,round:1,len,dice:[1,1],doubles:0,rolled:false,again:false,buy:null,log:[],news:'',over:false};
   log('Ván mới. '+G.pl[0].name+' đi trước');show()}
@@ -193,8 +238,10 @@ function alertMsg(){$('setup').querySelector('.main').textContent='Cần ít nh�
 $('setup').onchange=()=>{$('setup').querySelector('.main').textContent='Bắt đầu chơi'};
 $('resume').onclick=()=>{G=load();if(G)show()};
 $('board').onclick=e=>{const b=e.target.closest('.sq');if(b){sel=+b.dataset.i;render()}};
-function act(id,i){if(id==='roll')roll();if(id==='bail')bail();if(id==='buy')buy();if(id==='end'&&G.rolled){G.buy=null;end()}if(id==='build')build(i);if(id==='sell')sell(i);if(id==='bank'&&cur().money<0)bankrupt()}
-$('acts').onclick=e=>{const id=e.target.id;if(!id)return;if(id==='again')return net?lobbyAgain():menu();if(net&&!net.host)net.conn.open&&net.conn.send(JSON.stringify({act:id,i:sel}));else act(id,sel)};
+function act(id,i,t){if(G.au){if(id==='fold')fold();else if(/^b(10|50|100)$/.test(id))bid(+id.slice(1));return}
+  if(G.tr){if(id==='yes'||id==='no')answer(id==='yes');return}
+  if(id==='offer')offer(t);if(id==='pass'&&G.rolled)auction();if(id==='roll')roll();if(id==='bail')bail();if(id==='buy')buy();if(id==='end'&&G.rolled&&G.buy==null)end();if(id==='build')build(i);if(id==='sell')sell(i);if(id==='bank'&&cur().money<0)bankrupt()}
+$('acts').onclick=e=>{const id=e.target.id;if(!id)return;if(id==='trade'){const to=G.pl.findIndex((q,k)=>k!==G.turn&&!q.out);draft={to,give:[],get:[],pay:0,ask:0};render();$('tbox').scrollIntoView({block:'nearest'});return}if(id==='again')return net?lobbyAgain():menu();if(net&&!net.host)net.conn.open&&net.conn.send(JSON.stringify({act:id,i:sel}));else act(id,sel)};
 $('quit').onclick=()=>menu();
 // Chơi online: máy chủ phòng giữ ván cờ, máy khách chỉ gửi nút bấm
 let net=null,beat=0;
@@ -227,7 +274,7 @@ function hear(c,m){let d;try{d=parse(m)}catch{return}if(!net?.host)return;let q=
     if(q){q.conn=c;q.seen=Date.now();if(net.playing){const p=G.pl[q.seat];if(!p.out){p.bot=false;p.name=q.name}c.send(JSON.stringify({seat:q.seat,g:G}));log(q.name+' đã vào lại');render()}else roomState();return}
     if(net.playing||net.peers.length>=3){c.send(JSON.stringify({no:net.playing?'Ván đã bắt đầu rồi.':'Phòng đã đủ 4 người.'}));return}
     net.peers.push({pid:id,conn:c,name:clean(d.name)||'Người chơi',seen:Date.now()});roomState()}
-  else if(d.act&&q&&net.playing&&!G.over&&G.turn===q.seat&&!cur().bot){const i=d.i|0;if(B[i])act(d.act,i)}}
+  else if(d.act&&q&&net.playing&&!G.over&&actor()===q.seat&&!G.pl[q.seat].bot){const i=d.i|0;if(B[i])act(String(d.act),i,d.t)}}
 function drop(c){if(!net?.host)return;const q=net.peers.find(x=>x.conn===c);if(!q)return;q.conn=null;
   if(!net.playing){net.peers=net.peers.filter(x=>x!==q);return roomState()}
   const p=G.pl[q.seat];if(!p.out&&!G.over){p.bot=true;p.name=q.name+' (máy giữ chỗ)';log(q.name+' mất kết nối, máy chơi thay');render()}}
@@ -250,11 +297,11 @@ function join(code=$('room').value,tries=0){code=code.toUpperCase().replace(/[^A
       if(d.no)return fail(d.no);
       if(d.lobby){me.names=d.lobby;me.playing=false;$('omsg').textContent='';lobby()}
       if(d.seat!=null){me.seat=d.seat;me.playing=true}
-      if(d.g){const moved=!G||$('game').hidden||d.g.pl[d.g.turn].pos!==G.pl[G.turn]?.pos||d.g.turn!==G.turn;G=d.g;me.playing=true;me.note='';if(moved)sel=cur().pos;$('setup').hidden=$('online').hidden=$('lobby').hidden=true;$('game').hidden=false;render()}})});
+      if(d.g){const moved=!G||$('game').hidden||d.g.pl[d.g.turn].pos!==G.pl[G.turn]?.pos||d.g.turn!==G.turn;G=d.g;if(G.au)sel=G.au.i;me.playing=true;me.note='';if(moved&&!G.au)sel=cur().pos;$('setup').hidden=$('online').hidden=$('lobby').hidden=true;$('game').hidden=false;render()}})});
   beat=setInterval(()=>{if(me.conn?.open)me.conn.send(JSON.stringify({ping:1}));if(Date.now()-seen>12000)retry()},3000)}
 $('host').onclick=host;$('join').onclick=()=>join();$('go').onclick=deal;$('leave').onclick=()=>leave();
 $('copy').onclick=async()=>{const u=location.origin+location.pathname+'?phong='+net.code;try{await navigator.clipboard.writeText(u);$('lmsg').textContent='Đã chép link mời.'}catch{$('lmsg').textContent=u}};
-window.game={start,get g(){return G},fast(){fast=true}};
+window.game={start,get g(){return G},fast(){fast=true},offer,answer,render};
 $('rules').hidden=false;
 function boot(d={}){if(d.g){G=d.g;show()}else menu();const c=new URLSearchParams(location.search).get('phong');if(c){$('room').value=c.toUpperCase();$('omsg').textContent='Nhập tên rồi bấm Vào phòng.';$('online').scrollIntoView()}}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>$('game').hidden?{}:{g:G});if(hot?.ready)hot.ready(d=>boot(d??{}));else boot(hot?.data??{});
