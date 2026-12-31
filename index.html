@@ -339,7 +339,7 @@ function hud(){const s=[score,P.hp,P.bombs,lv,mult(),P.pow,coins].join();if(s===
 let slide=0;
 function choose(i,dir=0){sel=(i+SHIPS.length)%SHIPS.length;S=SHIPS[sel];store.set('canhdo-ship',sel);slide=calm?0:dir;shown='';$('name').textContent=S.n;$('desc').textContent=S.d;$('stats').innerHTML=['Tốc độ','Hỏa lực','Giáp'].map((n,j)=>`<div>${n}<i><b style="width:${S.st[j]}%"></b></i></div>`).join('')}
 // Bảng xếp hạng: điền Project ID của Firebase vào đây
-const PROJECT='';
+const PROJECT='firestore-database-9b4b0';
 const API='https://firestore.googleapis.com/v1/projects/'+PROJECT+'/databases/(default)/documents';
 let sent=+store.get('canhdo-sent')||0,pid=store.get('canhdo-pid'),busy=false,ask=0;
 if(!pid||pid.length<8){pid=Array.from({length:4},()=>R().toString(36).slice(2,7).padEnd(5,'0')).join('');store.set('canhdo-pid',pid)}
